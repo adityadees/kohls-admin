@@ -53,8 +53,6 @@ function Class.new(properties: Properties?)
 		UI.new "UIPadding" {
 			PaddingLeft = UI.Theme.Padding,
 			PaddingRight = UI.Theme.Padding,
-			PaddingTop = UI.Theme.Padding,
-			PaddingBottom = UI.Theme.Padding,
 		},
 
 		Focused = update,
@@ -85,7 +83,7 @@ function Class.new(properties: Properties?)
 			}
 
 			return Vector2.new(
-				UI.TextService:GetTextBoundsAsync(params).X + UI.Theme.Padding().Offset * 2,
+				UI.retryGetTextBoundsAsync(params).X + UI.Theme.Padding().Offset * 2,
 				UI.Theme.FontSize + UI.Theme.Padding().Offset * 2
 			)
 		end,

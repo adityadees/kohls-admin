@@ -4,8 +4,10 @@ local TextService = game:GetService("TextService")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 
-local Flux = require(script.Parent.Parent.Flux)
-local Type = require(script.Parent.Parent.Flux.Type)
+local Package = script.Parent.Parent
+
+local Flux = require(Package:WaitForChild("Flux"))
+local Type = require(Package.Flux.Type)
 local state = Flux.state
 
 local Classes = script:WaitForChild("Classes")
@@ -342,6 +344,17 @@ function UI.sinkInput(x: number, y: number, object: GuiObject): boolean
 		end
 	end
 	return false
+end
+
+function UI.retryGetTextBoundsAsync(params)
+	local attempt = 1
+	local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	while not ok do
+		task.wait(2 ^ attempt)
+		attempt += 1
+		ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	end
+	return bounds
 end
 
 --- Helper function for defining Flux state defaults

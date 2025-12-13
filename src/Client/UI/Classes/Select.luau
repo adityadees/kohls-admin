@@ -64,7 +64,7 @@ function Class.new(properties: Properties?)
 			params.Font = font
 			params.Text = getName(choice)
 
-			maxWidth = math.max(maxWidth, math.ceil(UI.TextService:GetTextBoundsAsync(params).X))
+			maxWidth = math.max(maxWidth, math.ceil(UI.retryGetTextBoundsAsync(params).X))
 		end
 
 		return UDim2.fromOffset(maxWidth + padding * 2 + size, size + padding)

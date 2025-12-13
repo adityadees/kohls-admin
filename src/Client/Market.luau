@@ -9,9 +9,6 @@ function Market.new(_K)
 	}
 
 	task.defer(function()
-		local thirdPartyText = "Copy the link below to continue."
-			.. "\n<font transparency='0.5'>Rejoin after your purchase to get your perks!</font>"
-
 		local donationLevel = _K.LocalPlayer:GetAttribute("_KDonationLevel")
 
 		local equippedUGC = {}
@@ -37,51 +34,44 @@ function Market.new(_K)
 
 		-- THIRD PARTY PURCHASES HANDLING
 
-		_K.client.AllowThirdPartySales = if _K.DEBUG and _K.IsStudio then false else true
-		_K.client.lastAttemptedPurchase = false
+		local STUDIO_DEBUG = _K.DEBUG and _K.IsStudio
+		local DEBUG_SHOW_PRICES = STUDIO_DEBUG
 
-		local purchaseLink = UI.new "Link" {
-			LayoutOrder = 10,
-			Text = "roblox.com/game-pass/5391355/",
-		}
+		local function updateAssetPriceText(label: TextLabel, assetId: number, ownedText: string?)
+			local success, owned = _K.Util.Retry(function()
+				return _K.Service.Marketplace:PlayerOwnsAsset(_K.LocalPlayer, assetId)
+			end)
 
-		local purchaseDialog
-		purchaseDialog = UI.new "Dialog" {
-			Parent = UI.LayerTop,
-			Title = "Kohl's Admin Purchase",
-			Text = thirdPartyText,
-			Visible = false,
-			Draggable = true,
-			ExitButton = true,
-			BackgroundTransparency = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, 0),
-			Size = UDim2.new(0, 320, 0, 0),
-			Modal = true,
-			ZIndex = 1000,
-			Close = function()
-				_K.client.lastAttemptedPurchase = false
-				purchaseDialog.Visible(false)
-			end,
+			if success then
+				if owned and not DEBUG_SHOW_PRICES then
+					label.Text = ownedText or "<b>OWNED</b>"
+					label.TextTransparency = 0.5
+					return
+				end
 
-			purchaseLink,
-		}
-		_K.client.purchaseDialog = purchaseDialog
-		_K.client.purchaseLink = purchaseLink
+				local conn
+				conn = _K.Service.Marketplace.PromptBulkPurchaseFinished:Connect(function(player, status, results)
+					if player ~= _K.LocalPlayer or (results.Items[1].id ~= tostring(assetId)) then
+						return
+					end
+					if status == Enum.MarketplaceBulkPurchasePromptStatus.Completed then
+						conn:Disconnect()
+						owned = true
+						label.Text = ownedText or "<b>OWNED</b>"
+						label.TextTransparency = 0.5
+					end
+				end)
 
-		local function promptThirdPartyGamePassDialog(passId, passName)
-			_K.client.lastAttemptedPurchase = passId
-			purchaseDialog.Title("Buy " .. passName)
-			purchaseDialog.Text(thirdPartyText)
-			purchaseLink.Text = "roblox.com/game-pass/" .. passId
-			if _K.client.AllowThirdPartySales then
-				purchaseDialog.Visible(false)
-				_K.Service.Marketplace:PromptGamePassPurchase(_K.LocalPlayer, passId)
-			else
-				purchaseDialog.Visible(true)
+				local ok, result = _K.Util.Retry(function()
+					return _K.Service.Marketplace:GetProductInfo(assetId, Enum.InfoType.Asset).PriceInRobux
+				end)
+				if ok then
+					if not owned or DEBUG_SHOW_PRICES then
+						label.Text = `<b>{result or "?"}</b>`
+					end
+				end
 			end
 		end
-		_K.client.promptThirdPartyGamePassDialog = promptThirdPartyGamePassDialog
 
 		local function updatePassPriceText(label: TextLabel, gamePassId: number, ownedText: string?)
 			local success, owned = _K.Util.Retry(function()
@@ -89,7 +79,7 @@ function Market.new(_K)
 			end)
 
 			if success then
-				if owned then
+				if owned and not DEBUG_SHOW_PRICES then
 					label.Text = ownedText or "<b>OWNED</b>"
 					label.TextTransparency = 0.5
 					return
@@ -109,23 +99,12 @@ function Market.new(_K)
 					return _K.Service.Marketplace:GetProductInfo(gamePassId, Enum.InfoType.GamePass).PriceInRobux
 				end)
 				if ok then
-					if not owned then
+					if not owned or DEBUG_SHOW_PRICES then
 						label.Text = `<b>{result or "?"}</b>`
 					end
 				end
 			end
 		end
-
-		local con
-		con = _K.Service.Log.MessageOut:Connect(function(message, messageType)
-			if messageType == Enum.MessageType.MessageWarning and string.find(message, "AllowThirdPartySales") then
-				con:Disconnect()
-				_K.client.AllowThirdPartySales = false
-				if _K.client.lastAttemptedPurchase then
-					purchaseDialog.Visible(true)
-				end
-			end
-		end)
 
 		-- CUSTOM UGC
 
@@ -320,16 +299,7 @@ function Market.new(_K)
 							return
 						end
 
-						_K.client.lastAttemptedPurchase = ugc.id
-						purchaseDialog.Title("Buy" .. ugc.name)
-						purchaseDialog.Text(thirdPartyText)
-						purchaseLink.Text = "roblox.com/catalog/" .. ugc.id
-						if _K.client.AllowThirdPartySales then
-							purchaseDialog.Visible(false)
-							_K.Service.Marketplace:PromptPurchase(_K.LocalPlayer, ugc.id)
-						else
-							purchaseDialog.Visible(true)
-						end
+						_K.PromptBulkPurchase(ugc.id)
 					end,
 				}
 
@@ -457,17 +427,17 @@ function Market.new(_K)
 		end
 
 		local passDefinition = {
-			{ name = "Tip", color = "#bf0", id = 5391355 },
-			{ name = "Gift", color = "#8f0", id = 5391356 },
-			{ name = "Donor", color = "#0f0", id = 933980650 },
-			{ name = "Tribute", color = "#0f8", id = 933582848 },
-			{ name = "Patron", color = "#0ff", id = 938480383 },
-			{ name = "Elite", color = "#80f", id = 939618404 },
-			{ name = "Epic", color = "#f0f", id = 936146448 },
-			{ name = "Hero", color = "#f08", id = 941076536 },
-			{ name = "Legend", color = "#f00", id = 941162509 },
-			{ name = "Mythic", color = "#000", id = 941006661 },
-			{ name = "Eternal", color = "#000", id = 983235767 },
+			{ name = "Tip", color = "#bf0", id = 5391355, assetId = 129760409821083 },
+			{ name = "Gift", color = "#8f0", id = 5391356, assetId = 77680874300094 },
+			{ name = "Donor", color = "#0f0", id = 933980650, assetId = 112699242861456 },
+			{ name = "Tribute", color = "#0f8", id = 933582848, assetId = 88978146769822 },
+			{ name = "Patron", color = "#0ff", id = 938480383, assetId = 115403290087767 },
+			{ name = "Elite", color = "#80f", id = 939618404, assetId = 130880915606069 },
+			{ name = "Epic", color = "#f0f", id = 936146448, assetId = 84349662672781 },
+			{ name = "Hero", color = "#f08", id = 941076536, assetId = 129439770798699 },
+			{ name = "Legend", color = "#f00", id = 941162509, assetId = 132161234381156 },
+			{ name = "Mythic", color = "#000", id = 941006661, assetId = 89859349616824 },
+			{ name = "Eternal", color = "#000", id = 983235767, assetId = 102980653148583 },
 		}
 
 		local remoteEquipped = {}
@@ -522,7 +492,7 @@ function Market.new(_K)
 					if button._content.Price.Text == `<b>SHOW</b>` or button._content.Price.Text == `<b>HIDE</b>` then
 						donorEquip(pass.name, button, remote)
 					else
-						promptThirdPartyGamePassDialog(pass.id, pass.name)
+						_K.PromptBulkPurchase(pass.assetId)
 					end
 				end,
 			}
@@ -541,7 +511,18 @@ function Market.new(_K)
 
 			updateTitleLabel(button, pass.name)
 
-			task.spawn(updatePassPriceText, button._content.Price, pass.id, `<b>SHOW</b>`)
+			task.spawn(function()
+				if not DEBUG_SHOW_PRICES then
+					local success, owned = _K.Util.Retry(function()
+						return _K.Service.Marketplace:UserOwnsGamePassAsync(_K.LocalPlayer.UserId, pass.id)
+					end)
+					if success and owned then
+						button._content.Price.Text = `<b>SHOW</b>`
+						return
+					end
+				end
+				updateAssetPriceText(button._content.Price, pass.assetId, `<b>SHOW</b>`)
+			end)
 		end
 
 		local vipList = UI.new "Frame" {
@@ -564,7 +545,6 @@ function Market.new(_K)
 		end)
 
 		local vipDeveloperPassId = _K.Data.roles.vip.gamepasses and _K.Data.roles.vip.gamepasses[1]
-		local vipGlobalPassId = 5411126
 		local vipButtonGlobal
 		vipButtonGlobal = UI.new "Button" {
 			Parent = vipList,
@@ -601,7 +581,7 @@ function Market.new(_K)
 				then
 					donorEquip("VIP", vipButtonGlobal, _K.Remote.Title)
 				else
-					promptThirdPartyGamePassDialog(vipGlobalPassId, "VIP (Global)")
+					_K.PromptPurchaseVIP()
 				end
 			end,
 		}
@@ -658,41 +638,25 @@ function Market.new(_K)
 			`  <font transparency="0.75"><stroke thickness="1" transparency="0.75">(Game)</stroke></font>`
 		)
 
-		task.defer(updatePassPriceText, vipButtonGlobal._content.Price, vipGlobalPassId, `<b>SHOW</b>`)
+		task.defer(function()
+			local success, owned = _K.Util.Retry(function()
+				return _K.Service.Marketplace:UserOwnsGamePassAsync(_K.LocalPlayer.UserId, 5411126)
+			end)
+			if success and owned then
+				task.defer(updatePassPriceText, vipButtonGlobal._content.Price, 5411126, `<b>SHOW</b>`)
+			else
+				local VIP_UGC_ID = 110019084552349
+				local VIP_UGC_SALE_ID = 115444443724463
+				local ok, ugcOwned = _K.Util.Retry(function()
+					return _K.Service.Marketplace:PlayerOwnsAsset(_K.LocalPlayer, VIP_UGC_ID)
+				end)
+				local id = if ok and ugcOwned then VIP_UGC_ID else VIP_UGC_SALE_ID
+				task.defer(updateAssetPriceText, vipButtonGlobal._content.Price, id, `<b>SHOW</b>`)
+			end
+		end)
+
 		if vipDeveloperPassId then
 			task.defer(updatePassPriceText, vipButtonDeveloper._content.Price, vipDeveloperPassId)
-		end
-
-		local purchaseVIPDialog
-		purchaseVIPDialog = UI.new "Dialog" {
-			Parent = UI.LayerTop,
-			Title = "✨ <b>Become a VIP</b>",
-			Text = "<font color='#0f0'>Unlock <b>VIP commands</b> globally!</font>",
-			Visible = false,
-			Draggable = true,
-			ExitButton = true,
-			BackgroundTransparency = 0,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, 0),
-			Size = UDim2.new(0, 320, 0, 0),
-			ZIndex = 999,
-			Close = function()
-				purchaseVIPDialog.Visible(false)
-				vipButtonDeveloper._instance.Parent = vipList
-				vipButtonGlobal._instance.Parent = vipList
-				vipList.Visible = true
-			end,
-		}
-
-		function _K.promptPurchaseVIP(global: boolean?)
-			if not global and vipDeveloperPassId then
-				vipList.Visible = false
-				vipButtonDeveloper._instance.Parent = purchaseVIPDialog._content
-				vipButtonGlobal._instance.Parent = purchaseVIPDialog._content
-				purchaseVIPDialog.Visible(true)
-			else
-				promptThirdPartyGamePassDialog(vipGlobalPassId, "VIP (Global)")
-			end
 		end
 
 		local gamesTooltipText = "Find games using Kohl's Admin!\n\n"
@@ -803,7 +767,7 @@ function Market.new(_K)
 		})
 	end)
 
-	return scroller._instance
+	return scroller
 end
 
 return Market

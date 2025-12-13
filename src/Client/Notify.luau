@@ -34,14 +34,17 @@ return function(dialogOverride)
 	local offset = UI.state(0)
 	local self
 
+	local activated = dialogOverride.Activated
 	local announce = dialogOverride.Announce
-	local duration = dialogOverride.Duration
+	local closeCallback = dialogOverride.Close
 	local from = dialogOverride.From
 	local name = dialogOverride.Name
 	local image = dialogOverride.Image
 	local sound = dialogOverride.Sound
 	local userFrame = dialogOverride.UserFrame
+	dialogOverride.Activated = nil
 	dialogOverride.Announce = nil
+	dialogOverride.Close = nil
 	dialogOverride.From = nil
 	dialogOverride.Name = nil
 	dialogOverride.Image = nil
@@ -51,6 +54,9 @@ return function(dialogOverride)
 	local function close()
 		if not self then
 			return
+		end
+		if closeCallback then
+			task.spawn(closeCallback, self)
 		end
 		hide(self, announce)
 	end
@@ -85,6 +91,14 @@ return function(dialogOverride)
 			else nil,
 	}, dialogOverride))
 
+	if type(activated) == "function" then
+		dialog._instance.Active = true
+		dialog._instance.Activated:Once(function()
+			task.spawn(activated)
+			close()
+		end)
+	end
+
 	UI.new "UISizeConstraint" {
 		Parent = dialog._instance,
 		MaxSize = Vector2.new(if announce then 512 else 256, 9e9),
@@ -93,9 +107,7 @@ return function(dialogOverride)
 	UI.Haptic.Notification:Play()
 
 	if userFrame or from then
-		userFrame = if userFrame
-			then _K.client.UserFrame(unpack(userFrame))
-			else _K.client.UserFrame(if from ~= "_K" then from else nil, name, image)
+		userFrame = if userFrame then _K.client.UserFrame(unpack(userFrame)) else _K.client.UserFrame(from, name, image)
 		UI.edit(userFrame, {
 			Parent = dialog,
 
@@ -113,7 +125,7 @@ return function(dialogOverride)
 
 	local list = if announce then announcements else notifications
 
-	self = { dialog._instance, visible, offset, duration }
+	self = { dialog._instance, visible, offset, dialogOverride.Duration }
 	table.insert(list, 1, self)
 	task.defer(function()
 		visible(true)

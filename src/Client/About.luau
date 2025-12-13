@@ -1,5 +1,5 @@
 local UI = require(script.Parent.UI)
-local CREDITS = require(script.Parent.Parent.Credits)
+local CREDITS = require(script.Parent.Credits)
 local UserFrame = require(script.Parent.UserFrame)
 
 local About = {}
@@ -10,11 +10,73 @@ function About.new(_K)
 		Name = "About",
 	}
 
-	task.defer(function()
-		local thirdPartyText = "Copy the link below to continue."
-			.. "\n<font transparency='0.5'>Rejoin after your purchase to get your perks!</font>"
+	local STUDIO_DEBUG = _K.DEBUG and _K.IsStudio
 
-		local adminModelId = 172732271
+	_K.client.AllowThirdPartySales = not STUDIO_DEBUG
+	_K.client.lastAttemptedPurchase = false
+
+	local KA_MODEL_ID = 172732271
+
+	local purchaseLink = UI.new "Link" {
+		LayoutOrder = 10,
+		Text = "create.roblox.com/store/asset/" .. KA_MODEL_ID,
+	}
+
+	local purchaseKADialog
+	purchaseKADialog = UI.new "Dialog" {
+		Parent = UI.LayerTop,
+		Title = "Get Kohl's Admin",
+		Text = "Copy the link below to continue.",
+		Visible = false,
+		Draggable = true,
+		ExitButton = true,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, 0),
+		Size = UDim2.new(0, 320, 0, 0),
+		Modal = true,
+		ZIndex = 1000,
+		Close = function()
+			_K.client.lastAttemptedPurchase = false
+			purchaseKADialog.Visible(false)
+		end,
+
+		purchaseLink,
+	}
+
+	_K.client.purchaseKADialog = purchaseKADialog
+
+	local con
+	con = _K.Service.Log.MessageOut:Connect(function(message, messageType)
+		if messageType == Enum.MessageType.MessageWarning and string.find(message, "AllowThirdPartySales") then
+			con:Disconnect()
+			_K.client.AllowThirdPartySales = false
+			if _K.client.lastAttemptedPurchase then
+				purchaseKADialog.Visible(true)
+			end
+		end
+	end)
+
+	task.defer(function()
+		local ctaLabel = UI.new "TextLabel" {
+			AutoLocalize = false,
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			FontFace = UI.Theme.Font,
+			TextSize = UI.Theme.FontSize,
+			TextColor3 = UI.Theme.PrimaryText,
+			TextStrokeColor3 = UI.Theme.Primary,
+			TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
+			TextWrapped = true,
+			Size = UDim2.new(1, 0, 0, 0),
+			Text = "<font transparency='0.5'><b>Stop playing. Take command.</b> Get the same powerful tools used here for your own games. Total control, advanced security, and professional moderation are yours for free.</font>",
+			RichText = true,
+
+			UI.new "UISizeConstraint" {
+				MaxSize = Vector2.new(420, math.huge),
+			},
+		}
+
 		local adminModelButton = UI.new "Button" {
 			Name = "adminModelButton",
 			AutomaticSize = Enum.AutomaticSize.X,
@@ -24,6 +86,52 @@ function About.new(_K)
 			Label = "<b>Get Kohl's Admin</b>",
 			TextXAlignment = Enum.TextXAlignment.Left,
 
+			UI.new "TextLabel" {
+				LayoutOrder = 2,
+				Name = "Price",
+				AutoLocalize = false,
+				AutomaticSize = Enum.AutomaticSize.XY,
+				BackgroundTransparency = 1,
+				FontFace = UI.Theme.FontMono,
+				TextSize = UI.Theme.FontSizeLarge,
+				TextColor3 = UI.Theme.PrimaryText,
+				TextStrokeColor3 = UI.Theme.Primary,
+				TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
+				TextWrapped = true,
+				Size = function()
+					return UDim2.new(0, UI.Theme.FontSizeLarge(), 0, 32)
+				end,
+				Text = "<b>FREE</b>",
+				RichText = true,
+			},
+
+			Activated = function()
+				_K.client.lastAttemptedPurchase = KA_MODEL_ID
+				if _K.client.AllowThirdPartySales then
+					purchaseKADialog.Visible(false)
+					_K.Service.Marketplace:PromptPurchase(_K.LocalPlayer, KA_MODEL_ID)
+				else
+					purchaseKADialog.Visible(true)
+				end
+			end,
+		}
+
+		UI.new "Tooltip" {
+			Parent = adminModelButton,
+			Text = "Used by <b>32M+</b> developers since 2011, Kohl's Admin is the longest-running and most reliable admin solution on Roblox.",
+			Hovering = adminModelButton._hovering,
+		}
+
+		local adminModelFrame = UI.new "Frame" {
+			AutomaticSize = Enum.AutomaticSize.XY,
+			BackgroundTransparency = 1,
+
+			UI.new "UIListLayout" {
+				FillDirection = Enum.FillDirection.Horizontal,
+				Padding = UI.Theme.PaddingWithStroke,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+			},
 			UI.new "Frame" {
 				BackgroundTransparency = 1,
 				AnchorPoint = Vector2.new(0, 0.5),
@@ -43,7 +151,7 @@ function About.new(_K)
 					Image = "rbxasset://textures/ui/InspectMenu/ico_favorite@2x.png",
 					ImageColor3 = Color3.new(1, 0.8, 0),
 					Activated = function()
-						_K.Service.AvatarEditor:PromptSetFavorite(adminModelId, 1, true)
+						_K.Service.AvatarEditor:PromptSetFavorite(KA_MODEL_ID, 1, true)
 					end,
 					UI.new "Tooltip" {
 						Text = "Add to Favorites",
@@ -51,51 +159,22 @@ function About.new(_K)
 				},
 			},
 
-			UI.new "TextLabel" {
-				Name = "Price",
-				AutoLocalize = false,
-				AutomaticSize = Enum.AutomaticSize.XY,
-				BackgroundTransparency = 1,
-				FontFace = UI.Theme.FontMono,
-				TextSize = UI.Theme.FontSizeLarge,
-				TextColor3 = UI.Theme.PrimaryText,
-				TextStrokeColor3 = UI.Theme.Primary,
-				TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
-				TextWrapped = true,
-				Size = function()
-					return UDim2.new(0, UI.Theme.FontSizeLarge(), 0, 32)
-				end,
-				Text = "<b>FREE</b>",
-				RichText = true,
-			},
-
-			Activated = function()
-				_K.client.lastAttemptedPurchase = adminModelId
-				_K.client.purchaseDialog.Title("Get Kohl's Admin")
-				_K.client.purchaseDialog.Text(thirdPartyText)
-				_K.client.purchaseLink.Text = "create.roblox.com/store/asset/" .. adminModelId
-				if _K.client.AllowThirdPartySales then
-					_K.client.purchaseDialog.Visible(false)
-					_K.Service.Marketplace:PromptPurchase(_K.LocalPlayer, adminModelId)
-				else
-					_K.client.purchaseDialog.Visible(true)
-				end
-			end,
-		}
-
-		UI.new "Tooltip" {
-			Parent = adminModelButton,
-			Text = "Used by <b>32M+</b> developers since 2011, Kohl's Admin is the longest-running and most reliable admin solution on Roblox.",
-			Hovering = adminModelButton._hovering,
+			adminModelButton,
 		}
 
 		task.defer(function()
 			local ok, owned = _K.Util.Retry(function()
-				return _K.Service.Marketplace:PlayerOwnsAsset(_K.LocalPlayer, adminModelId)
+				return _K.Service.Marketplace:PlayerOwnsAsset(_K.LocalPlayer, KA_MODEL_ID)
 			end)
-			if ok and owned then
-				adminModelButton._content.Price.Text = `<b>OWNED</b>`
-				adminModelButton._content.Price.TextTransparency = 0.5
+			if ok and owned and not STUDIO_DEBUG then
+				adminModelButton._instance.Visible = false
+				UI.new "Link" {
+					Parent = adminModelFrame,
+					LayoutOrder = 3,
+					Name = "CatalogLink",
+					Text = "create.roblox.com/store/asset/" .. KA_MODEL_ID,
+				}
+				ctaLabel.Text = "<b>Love the Power?</b>\nDrop a Like 👍 and Favorite ⭐ to support us!"
 			end
 		end)
 
@@ -110,7 +189,7 @@ function About.new(_K)
 			Visible = false,
 		}
 
-		local communityButton
+		local communityButton, communityFrame
 		communityButton = UI.new "Button" {
 			Label = "Join Community",
 			BackgroundColor3 = Color3.fromRGB(51, 95, 255),
@@ -118,7 +197,15 @@ function About.new(_K)
 			HoverTransparency = 0,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Activated = function()
-				if not pcall(_K.Service.Group.PromptJoinAsync, _K.Service.Group, 3403354) then
+				local ok, result = pcall(_K.Service.Group.PromptJoinAsync, _K.Service.Group, 3403354)
+				if ok then
+					if result == Enum.GroupMembershipStatus.None then
+						return
+					end
+					communityButton._instance.Visible = false
+					communityLink._instance.Visible = true
+					communityFrame.TextLabel.Text = "<b>Need help or have a suggestion?</b>"
+				else
 					communityButton._instance.Visible = false
 					communityLink._instance.Visible = true
 					communityLink:Select()
@@ -126,15 +213,16 @@ function About.new(_K)
 			end,
 		}
 
-		local communityFrame = UI.new "Frame" {
+		communityFrame = UI.new "Frame" {
 			BackgroundTransparency = 1,
 			AutomaticSize = Enum.AutomaticSize.XY,
-			Visible = false,
+			Visible = true,
 
 			UI.new "UIListLayout" {
 				FillDirection = Enum.FillDirection.Vertical,
-				SortOrder = Enum.SortOrder.LayoutOrder,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
 				Padding = UI.Theme.Padding,
+				SortOrder = Enum.SortOrder.LayoutOrder,
 			},
 
 			UI.new "TextLabel" {
@@ -148,7 +236,7 @@ function About.new(_K)
 				TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
 				TextWrapped = true,
 				Size = UDim2.new(0, 0, 0, 0),
-				Text = "<b>Join our community for cool perks!</b>",
+				Text = "<b>Join our community for help and cool perks!</b>",
 				RichText = true,
 				UI.new "Tooltip" {
 					Text = gamesTooltipText,
@@ -157,13 +245,14 @@ function About.new(_K)
 
 			communityButton,
 			communityLink,
-
-			UI.new "Frame" { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) },
 		}
 
 		task.spawn(function()
-			if not _K.Util.Retry(_K.LocalPlayer.IsInGroup, math.huge, nil, _K.LocalPlayer, 3403354) then
-				communityFrame.Visible = true
+			local ok, result = _K.Util.Retry(_K.LocalPlayer.IsInGroupAsync, math.huge, nil, _K.LocalPlayer, 3403354)
+			if ok and result then
+				communityButton._instance.Visible = false
+				communityLink._instance.Visible = true
+				communityFrame.TextLabel.Text = "<b>Need help or have a suggestion?</b>"
 			end
 		end)
 
@@ -180,49 +269,78 @@ function About.new(_K)
 				TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
 				TextWrapped = true,
 				Size = UDim2.new(1, 0, 0, 0),
-				Text = "<b>Kohl's Admin</b>\n<font transparency='0.5'><i>Embrace creativity, not chaos.</i>\n\n<b>Stop playing. Take command.</b> Get the same powerful tools used here for your own games. Total control, advanced security, and professional moderation are yours for free.</font>",
+				Text = "<b>Kohl's Admin</b>\n<font transparency='0.5'><i>Embrace creativity, not chaos.</i></font>",
 				RichText = true,
-
-				UI.new "UISizeConstraint" {
-					MaxSize = Vector2.new(420, math.huge),
-				},
 			},
-			UI.new "Frame" { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) },
+			ctaLabel,
 
-			adminModelButton,
-			UI.new "Frame" { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) },
+			adminModelFrame,
 
 			communityFrame,
 
-			UI.new "TextLabel" {
-				AutoLocalize = false,
+			UI.new "Frame" {
 				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundTransparency = 1,
-				FontFace = UI.Theme.Font,
-				TextSize = UI.Theme.FontSize,
-				TextColor3 = UI.Theme.PrimaryText,
-				TextStrokeColor3 = UI.Theme.Primary,
-				TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
-				TextWrapped = true,
-				Size = UDim2.new(0, 0, 0, 0),
-				Text = "<b>Looking for more games with Kohl's Admin?</b>",
-				RichText = true,
-				UI.new "Tooltip" {
-					Text = gamesTooltipText,
+
+				UI.new "UIListLayout" {
+					FillDirection = Enum.FillDirection.Vertical,
+					HorizontalAlignment = Enum.HorizontalAlignment.Center,
+					Padding = UI.Theme.Padding,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				},
+
+				UI.new "TextLabel" {
+					AutoLocalize = false,
+					AutomaticSize = Enum.AutomaticSize.XY,
+					BackgroundTransparency = 1,
+					FontFace = UI.Theme.Font,
+					TextSize = UI.Theme.FontSize,
+					TextColor3 = UI.Theme.PrimaryText,
+					TextStrokeColor3 = UI.Theme.Primary,
+					TextStrokeTransparency = UI.Theme.TextStrokeTransparency,
+					TextWrapped = true,
+					Size = UDim2.new(0, 0, 0, 0),
+					Text = "<b>Looking for more games with Kohl's Admin?</b>",
+					RichText = true,
+					UI.new "Tooltip" {
+						Text = gamesTooltipText,
+					},
+				},
+
+				UI.new "Frame" {
+					AutomaticSize = Enum.AutomaticSize.XY,
+					BackgroundTransparency = 1,
+
+					UI.new "UIListLayout" {
+						FillDirection = Enum.FillDirection.Horizontal,
+						Padding = UI.Theme.PaddingWithStroke,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						VerticalAlignment = Enum.VerticalAlignment.Center,
+					},
+
+					UI.new "ImageButton" {
+						BackgroundTransparency = 1,
+						Size = UDim2.new(0, 24, 0, 24),
+						Image = "rbxasset://textures/ui/InspectMenu/ico_favorite@2x.png",
+						ImageColor3 = Color3.new(1, 0.8, 0),
+						Activated = function()
+							_K.Service.AvatarEditor:PromptSetFavorite(17873329124, 1, true)
+						end,
+						UI.new "Tooltip" {
+							Text = "Add to Favorites",
+						},
+					},
+					UI.new "Link" {
+						Name = "CatalogLink",
+						Text = "roblox.com/games/17873329124",
+						Tooltip = `<b>Copy:</b> Ctrl + C\n\n{gamesTooltipText}`,
+					},
 				},
 			},
-
-			UI.new "Link" {
-				Name = "CatalogLink",
-				Text = "roblox.com/games/17873329124",
-				Tooltip = `<b>Copy:</b> Ctrl + C\n\n{gamesTooltipText}`,
-			},
-
-			UI.new "Frame" { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) },
 		})
 
 		UI.edit(scroller._instance.UIListLayout, {
-			Padding = UI.Theme.PaddingWithStroke,
+			Padding = UI.Theme.PaddingDouble,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 		})
 
@@ -311,7 +429,7 @@ function About.new(_K)
 		end)
 	end)
 
-	return scroller._instance
+	return scroller
 end
 
 return About

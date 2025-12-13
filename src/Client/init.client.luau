@@ -26,12 +26,11 @@ _K.client = {
 }
 
 task.spawn(function()
-	local reference = _K.Service.ReplicatedStorage:WaitForChild("TopbarPlusReference", math.huge)
-	repeat
-		task.wait()
-	until reference.Value
-
-	_K.client.TopbarPlus = require(reference.Value)
+	local reference = _K.Service.ReplicatedStorage:WaitForChild("TopbarPlusReference", 10)
+	if reference then
+		local module = reference.Value or reference.Changed:Wait()
+		_K.client.TopbarPlus = require(module)
+	end
 end)
 
 local function deepMergeTheme(from, to, prefix: string?)
@@ -66,7 +65,7 @@ local chatCommandThrottle
 local warnPrefixes = _K.Util.String.escapePattern(";:!$~.")
 
 local function Chatted(message: string)
-	if _K.Data.settings.chatCommands == false then
+	if not _K.client.ready or _K.Data.settings.chatCommands == false then
 		return
 	end
 	local prefix = _K.getCommandPrefix()
@@ -202,9 +201,12 @@ _K.Remote.Init.OnClientEvent:Once(function(bans, logs, members, roles, servers, 
 	end
 
 	if logs then
-		local des = _K.Z.des(_K.Data.Schema.logs, logs)
-		if des then
-			table.move(des, 1, #des, #_K.Data.logs + 1, _K.Data.logs)
+		local ok, result = pcall(_K.Z.des, _K.Data.Schema.logs, logs)
+		if not ok then
+			warn(result)
+		end
+		if ok and result then
+			table.move(result, 1, #result, #_K.Data.logs + 1, _K.Data.logs)
 			table.sort(_K.Data.logs, _K.Logger.sortTime)
 		end
 	end
@@ -315,12 +317,68 @@ _K.Remote.Init.OnClientEvent:Once(function(bans, logs, members, roles, servers, 
 		end
 		table.insert(roleStrings, `<font color="{_K.Data.roles.everyone.color}">{_K.Data.roles.everyone.name}</font>`)
 		local roleString = table.concat(roleStrings, ", ")
+		local nString = if roleString:sub(1, 1):lower():match("aeiou") then "n" else ""
 
 		_K.Notify({
 			From = "_K",
-			Text = `<font family="{UI.Theme.FontMono._value.Family}"><b>Role{if #roleStrings > 1 then "s" else ""}:</b>\n<sc>{roleString}</sc></font>`,
+			Text = `<font family="{UI.Theme.FontMono._value.Family}"><b>You're a{nString}</b> <sc>{roleString}</sc></font>\n\n<i>Click to see the commands.</i>`,
 			Duration = 15,
+			Activated = function()
+				_K.client.commandsWindowVisible(true)
+			end,
 		})
+	end
+
+	do
+		local count = 0
+		local lastVIPNotification = -math.huge
+		local vipNotificationVisible = false
+
+		local function vipNotificationClosed()
+			vipNotificationVisible = false
+		end
+
+		local function showPopup()
+			_K.VIP.popup.Visible = true
+			vipNotificationVisible = false
+		end
+
+		function _K.client.VIPNotification(check: boolean?)
+			if
+				vipNotificationVisible
+				or not _K.Data.settings.vip
+				or (check and tick() - lastVIPNotification < 16 + 2 ^ (5 + count))
+				or _K.LocalPlayer:GetAttribute("_KDonationLevel") > 2
+			then
+				return
+			end
+
+			count += 1
+			lastVIPNotification = tick()
+			vipNotificationVisible = true
+
+			local initialJoin = _K.LocalPlayer:GetAttribute("_KInitialJoin")
+			local line = if workspace:GetServerTimeNow() - initialJoin < 15 * 60
+				then "Unlock exclusive chat commands in <b>100k+</b> experiences for <font color='#0f0'><b>20% OFF</b></font>!"
+				else "Unlock <b>exclusive</b> chat commands in <b>100k+</b> experiences!"
+
+			_K.Notify({
+				From = "System",
+				Text = `{line}\n\n<i>Click for more details.</i>`,
+				Duration = 60,
+				Sound = "Call_Accept",
+				Activated = showPopup,
+				Close = vipNotificationClosed,
+			})
+		end
+		_K.Remote.VIPNotification.OnClientEvent:Connect(_K.client.VIPNotification)
+		_K.VIP.popup.Parent = UI.LayerTopInset
+
+		_K.client.dashboard.Window._instance:GetPropertyChangedSignal("Visible"):Once(function()
+			if _K.LocalPlayer:GetAttribute("_KDonationLevel") < 3 then
+				_K.VIP.popup.Visible = true
+			end
+		end)
 	end
 
 	if savedSettings.announcement then
@@ -361,7 +419,7 @@ _K.Remote.Init.OnClientEvent:Once(function(bans, logs, members, roles, servers, 
 		end
 	end
 
-	loadAddons(_K.script:WaitForChild("DefaultAddons"):GetChildren())
+	loadAddons(_K.script.Shared:WaitForChild("DefaultAddons"):GetChildren())
 	loadAddons(_K.script:WaitForChild("Addons"):GetChildren())
 	loadAddons(_K.Service.Collection:GetTagged(_K._addonTag))
 
@@ -374,7 +432,7 @@ _K.Remote.Init.OnClientEvent:Once(function(bans, logs, members, roles, servers, 
 		local page = if _K.Auth.hasRestrictedRole(_K.LocalPlayer.UserId)
 			then _K.client.dashboard.About
 			else _K.client.dashboard.Market
-		_K.client.dashboard.Tabs._pages:JumpTo(_K.client.dashboard.Tabs._containerCache[page])
+		_K.client.dashboard.Tabs._pages:JumpTo(_K.client.dashboard.Tabs._containerCache[page._instance])
 	end)
 end)
 
